@@ -482,15 +482,24 @@ let scala = "giorno";      /* "giorno" | "mese" | "anno" */
 let giornoScelto = null, meseScelto = null, annoScelto = null;
 let oraAperta = null;   /* "YYYY-MM-DD HH" quando si guardano i 5 minuti */
 
+/* I valori del centralino valgono solo se non sono piu' vecchi dell'ultima
+   email: se il centralino smette di rispondere, il suo ultimo campione resta
+   nei dati e non va spacciato per la situazione attuale. */
+function centralinoAggiornato(u) {
+  return !!DATI.istante_campioni && DATI.istante_campioni.slice(0, 16) >= (u.ultima || "");
+}
+
 function calcolati(u) {
   /* i riassunti arrivano gia' pronti: con il file locale come con l'indice
      scaricato a pezzi, cosi' la pagina li legge allo stesso modo */
+  const fresco = centralinoAggiornato(u);
   return {
     oggi: u.oggi || 0, sette: u.sette || 0, mese: u.mese || 0,
     periodo: u.periodo || 0, tot: u.tot, n: u.n, g: u.g, u: u,
     /* la potenza di adesso: istantanea dove il contatore la da', altrimenti
        quella media ricavata dall'energia fra due campioni */
-    adesso: (u.w !== undefined && u.w !== null) ? u.w
+    adesso: !fresco ? null
+          : (u.w !== undefined && u.w !== null) ? u.w
           : ((u.wm !== undefined && u.wm !== null) ? u.wm : null)
   };
 }
@@ -592,16 +601,21 @@ async function apriUnita(nome) {
   $("#sotto-unita").textContent = tipo +
     " - ultima lettura " + istanteLungo(u.ultima);
 
-  /* La lettura del contatore: quella del centralino e' piu' fresca e ha tutti i
-     decimali; se manca si ripiega su quella dichiarata dalle email, arrotondata. */
-  const daCentralino = u.kwh !== null && u.kwh !== undefined;
+  /* La lettura del contatore: quella del centralino ha tutti i decimali, ma si
+     usa solo se e' recente quanto l'ultima email; altrimenti vale l'email,
+     arrotondata, e si dice da quando il centralino tace. */
+  const haCentralino = u.kwh !== null && u.kwh !== undefined;
+  const daCentralino = haCentralino && centralinoAggiornato(u);
   const lettura = daCentralino ? u.kwh : u.tot;
   $("#lettura-valore").innerHTML = (lettura === null || lettura === undefined)
     ? "-" : num(lettura, daCentralino ? 3 : 1) + "<span class='unita'>kWh</span>";
   $("#lettura-quando").textContent = daCentralino
     ? ("letta dal centralino" + (DATI.istante_campioni
         ? " il " + istanteLungo(DATI.istante_campioni.slice(0, 16)) : ""))
-    : ("dall'email delle " + istanteLungo(u.ultima));
+    : ("dall'email delle " + istanteLungo(u.ultima) +
+       (haCentralino && DATI.istante_campioni
+         ? " - l'ultimo dato del centralino e' del " + istanteLungo(DATI.istante_campioni.slice(0, 16))
+         : ""));
 
   const tess = $("#tessere-unita");
   tess.innerHTML = "";
